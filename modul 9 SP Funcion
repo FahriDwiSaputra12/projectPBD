@@ -1,0 +1,169 @@
+
+use hr ;
+-- 1. Stored Procedure: proc_lat1
+DELIMITER $$
+DROP PROCEDURE IF EXISTS proc_lat1$$
+CREATE PROCEDURE proc_lat1()
+BEGIN
+    SELECT 
+        CONCAT(first_name, ' ', last_name) AS nama_pegawai,
+        job_id AS pekerjaan,
+        salary AS gaji
+    FROM employees
+    WHERE job_id IN ('IT_PROG', 'FI_ACCOUNT')
+      AND salary NOT IN (4800, 6000, 9000);
+END$$
+DELIMITER ;
+
+-- 2. Stored Procedure: proc_lat2
+DELIMITER $$
+DROP PROCEDURE IF EXISTS proc_lat2$$
+CREATE PROCEDURE proc_lat2(IN p_nama_atasan VARCHAR(50))
+BEGIN
+    SELECT 
+        CONCAT(b.first_name, ' ', b.last_name) AS nama_bawahan,
+        b.salary AS gaji
+    FROM employees b
+    JOIN employees a ON b.manager_id = a.employee_id
+    WHERE a.first_name = p_nama_atasan 
+       OR a.last_name = p_nama_atasan
+       OR CONCAT(a.first_name, ' ', a.last_name) = p_nama_atasan;
+END$$
+DELIMITER ;
+
+-- 3. Stored Procedure: proc_lat3
+DELIMITER $$
+DROP PROCEDURE IF EXISTS proc_lat3$$
+CREATE PROCEDURE proc_lat3(IN p_nama_dept VARCHAR(50))
+BEGIN
+    SELECT 
+        CONCAT(e.first_name, ' ', e.last_name) AS nama_pegawai,
+        d.department_name AS nama_department,
+        (e.salary * 12) AS gaji_setahun,
+        (e.salary * 12 * IFNULL(e.commission_pct, 0)) AS komisi_setahun
+    FROM employees e
+    JOIN departments d ON e.department_id = d.department_id
+    WHERE d.department_name = p_nama_dept;
+END$$
+DELIMITER ;
+
+-- 4. Function: Volume Tabung
+DELIMITER $$
+DROP FUNCTION IF EXISTS func_volume_tabung$$
+CREATE FUNCTION func_volume_tabung(r DOUBLE, t DOUBLE) 
+RETURNS DOUBLE
+DETERMINISTIC
+BEGIN
+    DECLARE volume DOUBLE;
+    SET volume = PI() * POW(r, 2) * t;
+    RETURN volume;
+END$$
+DELIMITER ;
+
+-- 5. Function: Konversi Celsius ke Fahrenheit
+DELIMITER $$
+DROP FUNCTION IF EXISTS func_celsius_to_fahrenheit$$
+CREATE FUNCTION func_celsius_to_fahrenheit(celsius DOUBLE) 
+RETURNS DOUBLE
+DETERMINISTIC
+BEGIN
+    DECLARE fahrenheit DOUBLE;
+    SET fahrenheit = (celsius * (9/5)) + 32;
+    RETURN fahrenheit;
+END$$
+DELIMITER ;
+
+-- 6. Function: Detail Gaji Pegawai
+DELIMITER $$
+DROP FUNCTION IF EXISTS func_detail_gaji$$
+CREATE FUNCTION func_detail_gaji(p_emp_id INT) 
+RETURNS VARCHAR(255)
+READS SQL DATA
+BEGIN
+    DECLARE v_detail VARCHAR(255);
+    
+    SELECT CONCAT(first_name, ' ', last_name, ' gajinya ', FORMAT(salary, 2))
+    INTO v_detail
+    FROM employees
+    WHERE employee_id = p_emp_id;
+    
+    RETURN v_detail;
+END$$
+DELIMITER ;
+
+-- 7. Function: Lama Kerja Pegawai (dalam Bulan)
+DELIMITER $$
+DROP FUNCTION IF EXISTS func_lama_kerja_bulan$$
+CREATE FUNCTION func_lama_kerja_bulan(p_emp_id INT) 
+RETURNS INT
+READS SQL DATA
+BEGIN
+    DECLARE v_lama_bulan INT;
+    
+    SELECT TIMESTAMPDIFF(MONTH, hire_date, CURDATE())
+    INTO v_lama_bulan
+    FROM employees
+    WHERE employee_id = p_emp_id;
+    
+    RETURN v_lama_bulan;
+END$$
+DELIMITER ;
+
+-- 8 & 9. Function: Menghitung Gaji Revisi (revised_salary) berdasarkan Job ID
+DELIMITER $$
+DROP FUNCTION IF EXISTS func_revised_salary$$
+CREATE FUNCTION func_revised_salary(p_emp_id INT) 
+RETURNS DECIMAL(10,2)
+READS SQL DATA
+BEGIN
+    DECLARE v_job_id VARCHAR(20);
+    DECLARE v_salary DECIMAL(10,2);
+    DECLARE v_revised DECIMAL(10,2);
+    
+    SELECT job_id, salary INTO v_job_id, v_salary
+    FROM employees
+    WHERE employee_id = p_emp_id;
+    
+    IF v_job_id LIKE '%VIP%' THEN
+        SET v_revised = v_salary * 1.35;
+    ELSEIF v_job_id LIKE '%MAN%' THEN
+        SET v_revised = v_salary * 1.30;
+    ELSEIF v_job_id LIKE '%ACCOUNT%' THEN
+        SET v_revised = v_salary * 1.20;
+    ELSE
+        SET v_revised = v_salary * 1.10;
+    END IF;
+    
+    RETURN v_revised;
+END$$
+DELIMITER ;
+
+-- Memanggil Soal 1 (Procedure proc_lat1)
+CALL proc_lat1();
+
+-- Memanggil Soal 2 (Procedure proc_lat2 dengan parameter atasan 'Steven')
+CALL proc_lat2('Steven');
+
+-- Memanggil Soal 3 (Procedure proc_lat3 dengan parameter departemen 'Sales')
+CALL proc_lat3('Sales');
+
+-- Memanggil Soal 4 (Function Volume Tabung dengan r=7 dan t=10)
+SELECT func_volume_tabung(7, 10) AS volume_tabung;
+
+-- Memanggil Soal 5 (Function Konversi 100°C ke Fahrenheit)
+SELECT func_celsius_to_fahrenheit(100) AS suhu_fahrenheit;
+
+-- Memanggil Soal 6 (Function Detail Gaji untuk employee_id 100)
+SELECT func_detail_gaji(100) AS "Detail Gaji";
+
+-- Memanggil Soal 7 (Function Lama Kerja dalam bulan untuk employee_id 100)
+SELECT func_lama_kerja_bulan(100) AS lama_kerja_bulan;
+
+-- Memanggil Soal 8 & 9 (Function Revised Salary untuk employee_id 100)
+SELECT 
+    employee_id, 
+    job_id, 
+    salary AS gaji_lama, 
+    func_revised_salary(employee_id) AS revised_salary 
+FROM employees 
+WHERE employee_id = 100;
