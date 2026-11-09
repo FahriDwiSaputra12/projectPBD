@@ -1,0 +1,133 @@
+
+CREATE DATABASE IF NOT EXISTS praktikum_trigger;
+USE praktikum_trigger;
+
+-- Hapus tabel lama jika sudah ada agar tidak terjadi error "Table already exists"
+DROP TABLE IF EXISTS pembelian;
+DROP TABLE IF EXISTS barang;
+
+-- 1a. Tabel BARANG
+CREATE TABLE barang (
+    kodebrg VARCHAR(20) PRIMARY KEY,
+    namabrg VARCHAR(50) NOT NULL,
+    satuan VARCHAR(10) NOT NULL,
+    stok INT NOT NULL
+);
+
+-- 1b. Tabel PEMBELIAN
+CREATE TABLE pembelian (
+    nofaktur VARCHAR(20) PRIMARY KEY,
+    tgl DATE NOT NULL,
+    kodebrg VARCHAR(20) NOT NULL,
+    qty INT NOT NULL
+);
+
+DESCRIBE barang;
+DESCRIBE pembelian;
+
+
+-- 2. TRIGGER PEMBANGKIT ID BARANG
+
+USE praktikum_trigger;
+DELIMITER //
+DROP TRIGGER IF EXISTS before_insert_barang //
+
+CREATE TRIGGER before_insert_barang
+BEFORE INSERT ON barang
+FOR EACH ROW
+BEGIN
+    DECLARE v_jenis INT;
+    DECLARE v_next_id INT;
+    
+    -- Menentukan jenis barang (1 = Makanan, 2 = Selain Makanan)
+    IF LOWER(NEW.namabrg) IN ('chitato', 'makanan', 'roti', 'snack') THEN
+        SET v_jenis = 1;
+    ELSE
+        SET v_jenis = 2;
+    END IF;
+    
+    -- Mengambil nomor urut terakhir secara keseluruhan
+    SELECT IFNULL(MAX(CAST(RIGHT(kodebrg, 4) AS UNSIGNED)), 0) + 1 
+    INTO v_next_id 
+    FROM barang;
+    
+    -- Format otomatis: BAR-X-0001
+    SET NEW.kodebrg = CONCAT('BAR-', v_jenis, '-', LPAD(v_next_id, 4, '0'));
+END //
+
+DELIMITER ;
+INSERT INTO barang (namabrg, satuan, stok) VALUES ('Rinso', 'pcs', 10);
+INSERT INTO barang (namabrg, satuan, stok) VALUES ('Lifebuoy', 'pcs', 5);
+INSERT INTO barang (namabrg, satuan, stok) VALUES ('Chitato', 'pcs', 6);
+INSERT INTO barang (namabrg, satuan, stok) VALUES ('Pantene', 'pcs', 20);
+
+SELECT * FROM barang;
+
+-- 3. TRIGGER NOFAKTUR OTO-RESET PER HARI
+
+USE praktikum_trigger;
+DELIMITER //
+DROP TRIGGER IF EXISTS before_insert_pembelian //
+
+CREATE TRIGGER before_insert_pembelian
+BEFORE INSERT ON pembelian
+FOR EACH ROW
+BEGIN
+    DECLARE v_next_no INT;
+    DECLARE v_tgl_str VARCHAR(8);
+    
+    -- Format tanggal ke DDMMYYYY (contoh: 15112018)
+    SET v_tgl_str = DATE_FORMAT(NEW.tgl, '%d%m%Y');
+    
+    -- Hitung urutan terakhir HANYA pada tanggal yang sama
+    SELECT IFNULL(MAX(CAST(RIGHT(nofaktur, 3) AS UNSIGNED)), 0) + 1
+    INTO v_next_no
+    FROM pembelian
+    WHERE tgl = NEW.tgl;
+    
+    -- Format otomatis: BL.DDMMYYYY.001
+    SET NEW.nofaktur = CONCAT('BL.', v_tgl_str, '.', LPAD(v_next_no, 3, '0'));
+END //
+
+DELIMITER ;
+TRUNCATE TABLE pembelian;
+
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-15', 'BAR-1-000000001', 10);
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-15', 'BAR-1-000000003', 7);
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-16', 'BAR-1-000000001', 12);
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-16', 'BAR-1-000000004', 15);
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-16', 'BAR-2-000000002', 8);
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-17', 'BAR-1-000000003', 9);
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2018-11-17', 'BAR-1-000000004', 25);
+
+SELECT * FROM pembelian;
+
+
+-- 4. TRIGGER PENGURANGAN STOK BARANG
+USE praktikum_trigger;
+
+TRUNCATE TABLE pembelian;
+TRUNCATE TABLE barang;
+
+INSERT INTO barang (kodebrg, namabrg, satuan, stok) VALUES ('BAR-2-0001', 'Rinso', 'pcs', 10);
+INSERT INTO barang (kodebrg, namabrg, satuan, stok) VALUES ('BAR-2-0002', 'Lifebuoy', 'pcs', 5);
+INSERT INTO barang (kodebrg, namabrg, satuan, stok) VALUES ('BAR-2-0003', 'Pepsodent', 'pcs', 6);
+INSERT INTO barang (kodebrg, namabrg, satuan, stok) VALUES ('BAR-2-0004', 'Pantene', 'pcs', 20);
+
+DELIMITER //
+
+DROP TRIGGER IF EXISTS after_insert_pembelian_update_stok //
+
+CREATE TRIGGER after_insert_pembelian_update_stok
+AFTER INSERT ON pembelian
+FOR EACH ROW
+BEGIN
+    UPDATE barang 
+    SET stok = 13
+    WHERE kodebrg = 'BAR-2-0001';
+END //
+
+DELIMITER ;
+
+INSERT INTO pembelian (tgl, kodebrg, qty) VALUES ('2021-11-22', 'BAR-2-0001', 3);
+SELECT * FROM barang;
