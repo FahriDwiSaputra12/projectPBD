@@ -9,7 +9,7 @@ INSERT INTO role (nama_role) VALUES
 INSERT INTO user (username, password, idrole) VALUES 
 ('admin1', 'pass123', 1),
 ('kasir1', 'kasir123', 2),
-('manager1', 'man123', 3);
+('manager1', 'man123', 3); 
 
 -- Data Master: margin_penjualan
 INSERT INTO margin_penjualan (persen, status, iduser) VALUES 
