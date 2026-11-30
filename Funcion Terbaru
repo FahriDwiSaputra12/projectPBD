@@ -1,0 +1,20 @@
+
+--5. FUNCTION: STOK TERAKHIR DARI KARTU_STOK--
+DELIMITER //
+
+DROP FUNCTION IF EXISTS fn_get_stok_terakhir //
+CREATE FUNCTION fn_get_stok_terakhir(p_idbarang INT)
+RETURNS INT
+DETERMINISTIC
+READS SQL DATA
+BEGIN
+    DECLARE v_stok INT DEFAULT 0;
+
+    SELECT stock INTO v_stok
+    FROM kartu_stok
+    WHERE idbarang = p_idbarang
+    ORDER BY idkartu_stok DESC
+    LIMIT 1;
+
+    RETURN IFNULL(v_stok, 0);
+END //
