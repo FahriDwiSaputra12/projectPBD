@@ -1,0 +1,59 @@
+
+-- 7. TRIGGER--
+DROP TRIGGER IF EXISTS trg_after_insert_detail_penerimaan //
+CREATE TRIGGER trg_after_insert_detail_penerimaan
+AFTER INSERT ON detail_penerimaan
+FOR EACH ROW
+BEGIN
+    DECLARE v_stok_lama INT;
+    DECLARE v_stok_baru INT;
+
+    -- Update harga barang master sesuai harga terima terbaru
+    UPDATE barang
+    SET harga = NEW.harga_satuan_terima
+    WHERE idbarang = NEW.barang_idbarang;
+
+    -- Catat mutasi stok masuk ke kartu_stok
+    SET v_stok_lama = fn_get_stok_terakhir(NEW.barang_idbarang);
+    SET v_stok_baru = v_stok_lama + NEW.jumlah_terima;
+
+    INSERT INTO kartu_stok (jenis_transaksi, masuk, keluar, stock, idtransaksi, idbarang)
+    VALUES ('M', NEW.jumlah_terima, 0, v_stok_baru, NEW.idpenerimaan, NEW.barang_idbarang);
+END //
+
+DROP TRIGGER IF EXISTS trg_after_insert_detail_penjualan //
+CREATE TRIGGER trg_after_insert_detail_penjualan
+AFTER INSERT ON detail_penjualan
+FOR EACH ROW
+BEGIN
+    DECLARE v_stok_lama INT;
+    DECLARE v_stok_baru INT;
+
+    SET v_stok_lama = fn_get_stok_terakhir(NEW.idbarang);
+    SET v_stok_baru = v_stok_lama - NEW.jumlah;
+
+    INSERT INTO kartu_stok (jenis_transaksi, masuk, keluar, stock, idtransaksi, idbarang)
+    VALUES ('K', 0, NEW.jumlah, v_stok_baru, NEW.penjualan_idpenjualan, NEW.idbarang);
+END //
+
+DROP TRIGGER IF EXISTS trg_after_insert_detail_retur //
+CREATE TRIGGER trg_after_insert_detail_retur
+AFTER INSERT ON detail_retur
+FOR EACH ROW
+BEGIN
+    DECLARE v_idbarang INT;
+    DECLARE v_stok_lama INT;
+    DECLARE v_stok_baru INT;
+
+    SELECT barang_idbarang INTO v_idbarang
+    FROM detail_penerimaan
+    WHERE iddetail_penerimaan = NEW.iddetail_penerimaan;
+    
+    SET v_stok_lama = fn_get_stok_terakhir(v_idbarang);
+    SET v_stok_baru = v_stok_lama - NEW.jumlah;
+
+    INSERT INTO kartu_stok (jenis_transaksi, masuk, keluar, stock, idtransaksi, idbarang)
+    VALUES ('R', 0, NEW.jumlah, v_stok_baru, NEW.idretur, v_idbarang);
+END //
+
+DELIMITER ;
