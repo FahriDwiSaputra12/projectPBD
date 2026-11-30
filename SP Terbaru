@@ -1,0 +1,126 @@
+
+-- 6. STORED PROCEDURES: PENGADAAN & PENJUALAN
+DROP PROCEDURE IF EXISTS sp_tambah_pengadaan //
+CREATE PROCEDURE sp_tambah_pengadaan(
+    IN p_iduser INT,
+    IN p_idvendor INT,
+    IN p_status CHAR(1),
+    OUT p_idpengadaan BIGINT
+)
+BEGIN
+    INSERT INTO pengadaan (user_iduser, status, vendor_idvendor, subtotal_nilai, ppn, total_nilai)
+    VALUES (p_iduser, p_status, p_idvendor, 0, 0, 0);
+
+    SET p_idpengadaan = LAST_INSERT_ID();
+END //
+
+DROP PROCEDURE IF EXISTS sp_tambah_detail_pengadaan //
+CREATE PROCEDURE sp_tambah_detail_pengadaan(
+    IN p_idpengadaan BIGINT,
+    IN p_idbarang INT,
+    IN p_jumlah INT,
+    IN p_harga_satuan INT
+)
+BEGIN
+    DECLARE v_harga_barang INT;
+    DECLARE v_harga_pakai INT;
+    DECLARE v_subtotal_item INT;
+    DECLARE v_subtotal_header INT;
+    DECLARE v_ppn_header INT;
+
+    SELECT IFNULL(harga, 0) INTO v_harga_barang
+    FROM barang
+    WHERE idbarang = p_idbarang
+    LIMIT 1;
+
+    SET v_harga_pakai = IF(p_harga_satuan IS NULL OR p_harga_satuan <= 0, v_harga_barang, p_harga_satuan);
+    SET v_subtotal_item = p_jumlah * v_harga_pakai;
+
+    INSERT INTO detail_pengadaan (harga_satuan, jumlah, sub_total, idbarang, idpengadaan)
+    VALUES (v_harga_pakai, p_jumlah, v_subtotal_item, p_idbarang, p_idpengadaan);
+
+    SELECT IFNULL(SUM(sub_total), 0) INTO v_subtotal_header
+    FROM detail_pengadaan
+    WHERE idpengadaan = p_idpengadaan;
+
+    SET v_ppn_header = ROUND(v_subtotal_header * 0.11);
+
+    UPDATE pengadaan
+    SET subtotal_nilai = v_subtotal_header,
+        ppn = v_ppn_header,
+        total_nilai = v_subtotal_header + v_ppn_header
+    WHERE idpengadaan = p_idpengadaan;
+END //
+
+DROP PROCEDURE IF EXISTS sp_tambah_penjualan //
+CREATE PROCEDURE sp_tambah_penjualan(
+    IN p_iduser INT,
+    IN p_idmargin INT,
+    OUT p_idpenjualan INT
+)
+BEGIN
+    DECLARE v_idmargin INT;
+
+    IF p_idmargin IS NULL OR p_idmargin = 0 THEN
+        SELECT idmargin_penjualan INTO v_idmargin
+        FROM margin_penjualan
+        WHERE status = 1
+        ORDER BY idmargin_penjualan DESC
+        LIMIT 1;
+    ELSE
+        SET v_idmargin = p_idmargin;
+    END IF;
+
+    INSERT INTO penjualan (subtotal_nilai, ppn, total_nilai, iduser, idmargin_penjualan)
+    VALUES (0, 0, 0, p_iduser, v_idmargin);
+
+    SET p_idpenjualan = LAST_INSERT_ID();
+END //
+
+DROP PROCEDURE IF EXISTS sp_tambah_detail_penjualan //
+CREATE PROCEDURE sp_tambah_detail_penjualan(
+    IN p_idpenjualan INT,
+    IN p_idbarang INT,
+    IN p_jumlah INT,
+    IN p_ppn_persen DOUBLE
+)
+BEGIN
+    DECLARE v_stok_sekarang INT;
+    DECLARE v_harga_dasar INT;
+    DECLARE v_persen_margin DOUBLE;
+    DECLARE v_harga_jual INT;
+    DECLARE v_subtotal_item INT;
+    DECLARE v_subtotal_header INT;
+    DECLARE v_ppn_header INT;
+    DECLARE v_ppn_rate DOUBLE;
+
+    SET v_stok_sekarang = fn_get_stok_terakhir(p_idbarang);
+
+    SELECT harga INTO v_harga_dasar
+    FROM barang
+    WHERE idbarang = p_idbarang;
+
+    SELECT m.persen INTO v_persen_margin
+    FROM penjualan pn
+    JOIN margin_penjualan m ON pn.idmargin_penjualan = m.idmargin_penjualan
+    WHERE pn.idpenjualan = p_idpenjualan;
+
+    SET v_harga_jual = ROUND(v_harga_dasar + (v_harga_dasar * v_persen_margin / 100));
+    SET v_subtotal_item = v_harga_jual * p_jumlah;
+
+    INSERT INTO detail_penjualan (harga_satuan, jumlah, subtotal, penjualan_idpenjualan, idbarang)
+    VALUES (v_harga_jual, p_jumlah, v_subtotal_item, p_idpenjualan, p_idbarang);
+
+    SELECT IFNULL(SUM(subtotal), 0) INTO v_subtotal_header
+    FROM detail_penjualan
+    WHERE penjualan_idpenjualan = p_idpenjualan;
+
+    SET v_ppn_rate = IFNULL(p_ppn_persen, 0);
+    SET v_ppn_header = ROUND(v_subtotal_header * (v_ppn_rate / 100));
+
+    UPDATE penjualan
+    SET subtotal_nilai = v_subtotal_header,
+        ppn = v_ppn_header,
+        total_nilai = v_subtotal_header + v_ppn_header
+    WHERE idpenjualan = p_idpenjualan;
+END //
